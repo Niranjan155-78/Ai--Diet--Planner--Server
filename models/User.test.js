@@ -10,7 +10,7 @@ const makeUser = (overrides = {}) =>
     ...overrides,
   });
 
-test("accepts valid current weight entries", () => {
+test("accepts valid current weight entries", async () => {
   const user = makeUser({
     currentWeightKg: 72.5,
     currentWeightUpdatedAt: new Date("2026-12-16T00:00:00.000Z"),
@@ -22,10 +22,10 @@ test("accepts valid current weight entries", () => {
     ],
   });
 
-  assert.equal(user.validateSync(), undefined);
+  await assert.doesNotReject(user.validate());
 });
 
-test("rejects weight history entries outside the supported range", () => {
+test("rejects weight history entries outside the supported range", async () => {
   const user = makeUser({
     currentWeightKg: 301,
     weightHistory: [
@@ -35,8 +35,9 @@ test("rejects weight history entries outside the supported range", () => {
       },
     ],
   });
-  const validationError = user.validateSync();
-
-  assert.ok(validationError.errors.currentWeightKg);
-  assert.ok(validationError.errors["weightHistory.0.weightKg"]);
+  await assert.rejects(user.validate(), (error) => {
+    assert.ok(error.errors.currentWeightKg);
+    assert.ok(error.errors["weightHistory.0.weightKg"]);
+    return true;
+  });
 });
