@@ -4,6 +4,12 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const User = require("../models/user");
+const {
+  createResetToken,
+  hashResetToken,
+  isSmtpConfigured,
+  sendPasswordResetEmail,
+} = require("../services/passwordReset");
 const LoginLog = require("../models/LoginLog");
 const CalorieLog = require("../models/CalorieLog");
 const ChatMessage = require("../models/ChatMessage");
@@ -153,6 +159,100 @@ router.post("/login", async (req, res) => {
   } catch (error) {
     console.error("Login error:", error);
     res.status(500).json({ message: "Login failed" });
+  }
+});
+
+router.post("/forgot-password", async (req, res) => {
+  const genericMessage =
+    "If an account with that email exists, a password reset link will be sent.";
+
+  try {
+    const email = String(req.body.email || "").trim().toLowerCase();
+    if (!emailPattern.test(email)) {
+      return res.status(400).json({ message: "Enter a valid email address." });
+    }
+    if (!isSmtpConfigured()) {
+      return res.status(503).json({
+        message: "Password reset email is not configured. Please contact support.",
+      });
+    }
+
+    const user = await User.findOne({ email }).select("_id email");
+    if (user) {
+      const token = createResetToken();
+      const tokenHash = hashResetToken(token);
+      const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+
+      await User.updateOne(
+        { _id: user._id },
+        {
+          $set: {
+            passwordResetTokenHash: tokenHash,
+            passwordResetExpiresAt: expiresAt,
+          },
+        },
+      );
+
+      try {
+        await sendPasswordResetEmail(user.email, token);
+      } catch (error) {
+        await User.updateOne(
+          { _id: user._id, passwordResetTokenHash: tokenHash },
+          {
+            $unset: {
+              passwordResetTokenHash: 1,
+              passwordResetExpiresAt: 1,
+            },
+          },
+        );
+        console.error("Password reset email delivery failed:", error.message);
+      }
+    }
+
+    res.json({ message: genericMessage });
+  } catch (error) {
+    console.error("Password reset request failed:", error.message);
+    res.status(500).json({
+      message: "Unable to process the password reset request. Please try again.",
+    });
+  }
+});
+
+router.post("/reset-password", async (req, res) => {
+  try {
+    const { token, password } = req.body;
+    if (typeof token !== "string" || !/^[a-f0-9]{64}$/i.test(token)) {
+      return res.status(400).json({ message: "This password reset link is invalid or expired." });
+    }
+    if (!validatePassword(password)) {
+      return res.status(400).json({
+        message: "Password must be 8+ characters and include uppercase, lowercase, and a number.",
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const user = await User.findOneAndUpdate(
+      {
+        passwordResetTokenHash: hashResetToken(token),
+        passwordResetExpiresAt: { $gt: new Date() },
+      },
+      {
+        $set: { password: passwordHash },
+        $unset: {
+          passwordResetTokenHash: 1,
+          passwordResetExpiresAt: 1,
+        },
+      },
+    );
+
+    if (!user) {
+      return res.status(400).json({ message: "This password reset link is invalid or expired." });
+    }
+
+    res.json({ message: "Password reset successfully. You can now sign in." });
+  } catch (error) {
+    console.error("Password reset failed:", error.message);
+    res.status(500).json({ message: "Unable to reset the password. Please try again." });
   }
 });
 
