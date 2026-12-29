@@ -1,5 +1,5 @@
 const express = require("express");
-const User = require("../models/user");
+const User = require("../models/User");
 const LoginLog = require("../models/LoginLog");
 const DietHistory = require("../models/DietHistory");
 const CalorieLog = require("../models/CalorieLog");

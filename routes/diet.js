@@ -2,7 +2,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const router = express.Router();
-const User = require("../models/user");
+const User = require("../models/User");
 const DietHistory = require("../models/DietHistory");
 const NutritionistDietPlan = require("../models/NutritionistDietPlan");
 const { verifyToken, userOnly } = require("../middleware/authMiddleware");
