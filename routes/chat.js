@@ -3,9 +3,10 @@ const express = require('express');
 const router = express.Router();
 const OpenAI = require('openai');
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY
-});
+const apiKey = process.env.OPENAI_API_KEY?.trim();
+const hasOpenAIKey =
+  apiKey && !apiKey.startsWith('sk-xxxxx') && !apiKey.includes('your');
+const openai = hasOpenAIKey ? new OpenAI({ apiKey }) : null;
 
 // System prompt — instructs the assistant to be a diet assistant and safe
 const SYSTEM_PROMPT = `
@@ -51,7 +52,7 @@ router.post('/', async (req, res) => {
 
     // Call OpenAI Chat Completions
     let reply;
-    if (process.env.OPENAI_API_KEY.startsWith('sk-xxxxx') || process.env.OPENAI_API_KEY.includes('your')) {
+    if (!openai) {
       // Simple rule-based fallback for demo
       const msg = message.toLowerCase();
       if (msg.includes('weight loss') || msg.includes('lose weight')) {
